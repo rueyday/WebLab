@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>TRINKET LAB // every web tool, one tab</title>
-<meta name="description" content="TRINKET LAB — 15 browser-only toolkits covering text, data, code, files, crypto, images, design, QR, media, numbers, time, network, device and notes. No uploads, no accounts, works offline." />
+<meta name="description" content="TRINKET LAB — 10 browser-only toolkits covering text, data, files, images, design, QR, media, numbers, network and device tests. No uploads, no accounts, works offline." />
 <meta name="theme-color" content="#04060d" />
 <meta property="og:title" content="TRINKET LAB" />
 <meta property="og:description" content="Every small web tool you need, running entirely in your browser." />
@@ -16,6 +16,9 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⬢</text></svg>" />
 <link rel="apple-touch-icon" href="icon.svg" />
 <link rel="stylesheet" href="styles.css" />
+<link rel="modulepreload" href="js/core.js" />
+<link rel="modulepreload" href="js/tools/index.js" />
+<link rel="modulepreload" href="js/tools/home.js" />
 <script>
   // apply saved theme before first paint to avoid a flash
   try {
@@ -27,6 +30,13 @@
     if (s.motion === false) root.dataset.motion = "off";
     if (s.density) root.dataset.density = s.density;
   } catch (e) {}
+  // an old offline cache can pair this page with older scripts: if boot fails, reload while the new cache installs
+  addEventListener("error", function (e) {
+    var tries = +sessionStorage.getItem("boot-retries");
+    if ((e.target !== window && e.target.tagName !== "SCRIPT") || document.querySelector("#view > *") || tries >= 3) return;
+    sessionStorage.setItem("boot-retries", tries + 1);
+    setTimeout(function () { location.reload(); }, 1000);
+  }, true);
 </script>
 </head>
 <body>
@@ -37,31 +47,21 @@
 
 <header class="site-head">
   <div class="brand">
-    <button class="icon-btn" id="rail-toggle" data-tip="Toggle sidebar (⌘B)" data-tip-side="bottom" aria-label="Toggle sidebar">☰</button>
-    <button class="brand-mark" id="brand-home" data-tip="Home" data-tip-side="bottom" aria-label="Home">⬢</button>
+    <button class="brand-mark" id="brand-home" data-tip="Home" aria-label="Home">⬢</button>
     <div class="brand-text">
       <h1>TRINKET<span>LAB</span></h1>
       <p class="tagline">every tool · zero uploads · runs in your tab</p>
     </div>
   </div>
   <div class="head-tools">
-    <button class="search-btn" id="open-palette" type="button">
-      <span>⌕</span><span class="grow">search tools…</span><span class="kbd">⌘K</span>
-    </button>
-    <span class="clock" id="clock" data-tip="Local time · click for Time & Weather" data-tip-side="bottom">--:--:--</span>
-    <button class="icon-btn" id="btn-theme" data-tip="Cycle colour theme (⌘⇧T)" data-tip-side="bottom" aria-label="Theme">◐</button>
-    <button class="icon-btn" id="btn-fullscreen" data-tip="Fullscreen" data-tip-side="bottom" aria-label="Fullscreen">⛶</button>
-    <button class="icon-btn" id="btn-help" data-tip="Keyboard shortcuts (?)" data-tip-side="bottom" aria-label="Help">?</button>
-    <button class="icon-btn" id="btn-settings" data-tip="Settings · themes, density, backup" data-tip-side="bottom" aria-label="Settings">⚙</button>
+    <span class="clock" id="clock" data-tip="Local time">--:--:--</span>
+    <button class="icon-btn" id="btn-theme" data-tip="Cycle colour theme (⌘⇧T)" aria-label="Theme">◐</button>
+    <button class="icon-btn" id="btn-help" data-tip="Keyboard shortcuts (?)" aria-label="Help">?</button>
+    <button class="icon-btn" id="btn-settings" data-tip="Settings · themes, density, backup" aria-label="Settings">⚙</button>
   </div>
 </header>
 
-<div class="shell" id="shell">
-  <aside class="rail" id="rail" aria-label="Tools">
-    <input class="rail-filter" id="rail-filter" type="search" placeholder="filter tools…" autocomplete="off" spellcheck="false" />
-    <nav class="rail-list" id="rail-list"></nav>
-    <div class="rail-foot" id="rail-foot"></div>
-  </aside>
+<div class="shell">
   <main class="view" id="view"></main>
 </div>
 
@@ -74,12 +74,11 @@
   <span class="foot-sep">/</span>
   <a href="https://github.com/rueyday/gps-hopper" target="_blank" rel="noopener">gps-hopper</a>
   <span class="foot-sep">/</span>
-  <span id="foot-version">v2</span>
+  <span>v2</span>
   <span class="spacer"></span>
   <span id="foot-offline" class="chip" hidden>offline ready</span>
 </footer>
 
-<div id="palette-host" hidden></div>
 <div id="modal-host" hidden></div>
 <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 

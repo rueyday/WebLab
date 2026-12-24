@@ -1,4 +1,4 @@
-import { h, defineTool, store, input, textarea, btn, card, copy, toast, subtabs, field, select, out, kv, tbl, num } from "../core.js";
+import { h, store, input, textarea, card, copy, subtabs, field, out, kv, tbl, num } from "../core.js";
 
 const HTTP = { 100: "Continue", 101: "Switching Protocols", 200: "OK", 201: "Created", 202: "Accepted", 204: "No Content", 206: "Partial Content", 301: "Moved Permanently", 302: "Found", 303: "See Other", 304: "Not Modified", 307: "Temporary Redirect", 308: "Permanent Redirect", 400: "Bad Request", 401: "Unauthorized", 402: "Payment Required", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 406: "Not Acceptable", 408: "Request Timeout", 409: "Conflict", 410: "Gone", 411: "Length Required", 412: "Precondition Failed", 413: "Payload Too Large", 414: "URI Too Long", 415: "Unsupported Media Type", 416: "Range Not Satisfiable", 418: "I'm a teapot", 422: "Unprocessable Entity", 425: "Too Early", 426: "Upgrade Required", 428: "Precondition Required", 429: "Too Many Requests", 431: "Request Header Fields Too Large", 451: "Unavailable For Legal Reasons", 500: "Internal Server Error", 501: "Not Implemented", 502: "Bad Gateway", 503: "Service Unavailable", 504: "Gateway Timeout", 505: "HTTP Version Not Supported", 507: "Insufficient Storage", 511: "Network Authentication Required" };
 const PORTS = [[20, "FTP data"], [21, "FTP"], [22, "SSH / SFTP"], [23, "Telnet"], [25, "SMTP"], [53, "DNS"], [67, "DHCP server"], [68, "DHCP client"], [80, "HTTP"], [110, "POP3"], [123, "NTP"], [143, "IMAP"], [161, "SNMP"], [389, "LDAP"], [443, "HTTPS"], [445, "SMB"], [465, "SMTPS"], [514, "Syslog"], [587, "SMTP submission"], [636, "LDAPS"], [853, "DNS over TLS"], [993, "IMAPS"], [995, "POP3S"], [1080, "SOCKS"], [1433, "MS SQL"], [1521, "Oracle"], [1883, "MQTT"], [2049, "NFS"], [2375, "Docker"], [3000, "dev servers"], [3306, "MySQL"], [3389, "RDP"], [4200, "Angular dev"], [5000, "Flask / .NET"], [5173, "Vite"], [5432, "PostgreSQL"], [5672, "AMQP / RabbitMQ"], [5900, "VNC"], [6379, "Redis"], [6443, "Kubernetes API"], [8000, "dev http"], [8080, "HTTP alt"], [8443, "HTTPS alt"], [8888, "Jupyter"], [9000, "PHP-FPM / SonarQube"], [9090, "Prometheus"], [9200, "Elasticsearch"], [11211, "Memcached"], [27017, "MongoDB"]];
@@ -35,46 +35,41 @@ function chmod(bits) {
   return { octal: s, symbolic: [...s].map((d) => r(+d)).join(""), cmd: `chmod ${s} file` };
 }
 
-defineTool({
-  id: "net", name: "Network Kit", icon: "⌘", cat: "web",
-  desc: "Subnet calculator, IP maths, user-agent parser, chmod, HTTP status codes, ports & MIME lookups.",
-  tags: ["ip", "subnet", "cidr", "network", "user agent", "http", "status code", "ports", "mime", "chmod", "permissions", "dns", "mac address"],
-  mount(root) {
-    const cidr = input({ placeholder: "192.168.1.42/24", class: "mono", value: store.get("net.cidr", "192.168.1.42/24") });
-    const subOut = h("div.kv-list");
-    const runSub = () => { store.set("net.cidr", cidr.value); try { const r = subnet(cidr.value); subOut.replaceChildren(...Object.entries({ "network": r.network + "/" + r.bits, "broadcast": r.broadcast, "netmask": r.mask, "wildcard": r.wildcard, "host range": `${r.first} – ${r.last}`, "usable hosts": num(r.hosts), "class": r.cls, "type": r.type, "binary": r.binary, "hex": r.hex, "integer": r.int, "next network": r.nextNet + "/" + r.bits, "ipv6-mapped": r.ipv6mapped }).map(([k, v]) => h("div.kv.copyable", { onclick: () => copy(String(v)) }, h("b", { text: k }), h("span", { text: String(v) })))); } catch (e) { subOut.replaceChildren(out(e.message, "err")); } };
-    cidr.addEventListener("input", runSub); runSub();
-    const cidrTable = tbl(["/", "mask", "hosts"], Array.from({ length: 25 }, (_, i) => { const b = 8 + i; return [b, n2ip(b === 0 ? 0 : (0xffffffff << (32 - b)) >>> 0), num(b >= 31 ? (b === 31 ? 2 : 1) : 2 ** (32 - b) - 2)]; }));
+export function mount(root) {
+  const cidr = input({ placeholder: "192.168.1.42/24", class: "mono", value: store.get("net.cidr", "192.168.1.42/24") });
+  const subOut = h("div.kv-list");
+  const runSub = () => { store.set("net.cidr", cidr.value); try { const r = subnet(cidr.value); subOut.replaceChildren(...Object.entries({ "network": r.network + "/" + r.bits, "broadcast": r.broadcast, "netmask": r.mask, "wildcard": r.wildcard, "host range": `${r.first} – ${r.last}`, "usable hosts": num(r.hosts), "class": r.cls, "type": r.type, "binary": r.binary, "hex": r.hex, "integer": r.int, "next network": r.nextNet + "/" + r.bits, "ipv6-mapped": r.ipv6mapped }).map(([k, v]) => h("div.kv.copyable", { onclick: () => copy(String(v)) }, h("b", { text: k }), h("span", { text: String(v) })))); } catch (e) { subOut.replaceChildren(out(e.message, "err")); } };
+  cidr.addEventListener("input", runSub); runSub();
+  const cidrTable = tbl(["/", "mask", "hosts"], Array.from({ length: 25 }, (_, i) => { const b = 8 + i; return [b, n2ip(b === 0 ? 0 : (0xffffffff << (32 - b)) >>> 0), num(b >= 31 ? (b === 31 ? 2 : 1) : 2 ** (32 - b) - 2)]; }));
 
-    const ua = textarea({ style: { minHeight: "80px" }, placeholder: "paste a user-agent string…" }); ua.value = navigator.userAgent;
-    const uaOut = h("div.kv-list");
-    const runUa = () => { const r = parseUA(ua.value); uaOut.replaceChildren(...Object.entries(r).map(([k, v]) => kv(k, v))); };
-    ua.addEventListener("input", runUa); runUa();
+  const ua = textarea({ style: { minHeight: "80px" }, placeholder: "paste a user-agent string…" }); ua.value = navigator.userAgent;
+  const uaOut = h("div.kv-list");
+  const runUa = () => { const r = parseUA(ua.value); uaOut.replaceChildren(...Object.entries(r).map(([k, v]) => kv(k, v))); };
+  ua.addEventListener("input", runUa); runUa();
 
-    const bitsState = { u: 7, g: 5, o: 5 };
-    const chOut = h("div.kv-list");
-    const octIn = input({ class: "mono", value: "755", style: { width: "90px" } });
-    const boxes = h("div.grid.g3");
-    const renderCh = () => { const v = bitsState.u * 64 + bitsState.g * 8 + bitsState.o; const c = chmod(v); octIn.value = c.octal; chOut.replaceChildren(kv("symbolic", c.symbolic), kv("octal", c.octal), kv("command", c.cmd), kv("umask equivalent", (0o777 - v).toString(8).padStart(3, "0")));
-      boxes.replaceChildren(...["u", "g", "o"].map((who) => h("div.col", h("span.label", { text: { u: "owner", g: "group", o: "others" }[who] }), ...[["read", 4], ["write", 2], ["execute", 1]].map(([n, b]) => h("label.check", h("input", { type: "checkbox", checked: !!(bitsState[who] & b), onchange: (e) => { bitsState[who] = e.target.checked ? bitsState[who] | b : bitsState[who] & ~b; renderCh(); } }), n))))); };
-    octIn.addEventListener("input", () => { if (/^[0-7]{3}$/.test(octIn.value)) { bitsState.u = +octIn.value[0]; bitsState.g = +octIn.value[1]; bitsState.o = +octIn.value[2]; renderCh(); } });
-    renderCh();
+  const bitsState = { u: 7, g: 5, o: 5 };
+  const chOut = h("div.kv-list");
+  const octIn = input({ class: "mono", value: "755", style: { width: "90px" } });
+  const boxes = h("div.grid.g3");
+  const renderCh = () => { const v = bitsState.u * 64 + bitsState.g * 8 + bitsState.o; const c = chmod(v); octIn.value = c.octal; chOut.replaceChildren(kv("symbolic", c.symbolic), kv("octal", c.octal), kv("command", c.cmd), kv("umask equivalent", (0o777 - v).toString(8).padStart(3, "0")));
+    boxes.replaceChildren(...["u", "g", "o"].map((who) => h("div.col", h("span.label", { text: { u: "owner", g: "group", o: "others" }[who] }), ...[["read", 4], ["write", 2], ["execute", 1]].map(([n, b]) => h("label.check", h("input", { type: "checkbox", checked: !!(bitsState[who] & b), onchange: (e) => { bitsState[who] = e.target.checked ? bitsState[who] | b : bitsState[who] & ~b; renderCh(); } }), n))))); };
+  octIn.addEventListener("input", () => { if (/^[0-7]{3}$/.test(octIn.value)) { bitsState.u = +octIn.value[0]; bitsState.g = +octIn.value[1]; bitsState.o = +octIn.value[2]; renderCh(); } });
+  renderCh();
 
-    const search = input({ placeholder: "filter…", type: "search" });
-    const refTable = h("div");
-    const renderRef = (which) => { const q = search.value.toLowerCase(); const rows = which === "http" ? Object.entries(HTTP).map(([c, t]) => [c, t, c < 200 ? "informational" : c < 300 ? "success" : c < 400 ? "redirect" : c < 500 ? "client error" : "server error"]) : which === "ports" ? PORTS.map(([p, s]) => [p, s, p < 1024 ? "well-known" : "registered"]) : MIME.map(([e, m]) => ["." + e, m, m.split("/")[0]]); refTable.replaceChildren(tbl(which === "http" ? ["code", "reason", "class"] : which === "ports" ? ["port", "service", "range"] : ["ext", "mime type", "kind"], rows.filter((r) => r.join(" ").toLowerCase().includes(q)))); };
+  const search = input({ placeholder: "filter…", type: "search" });
+  const refTable = h("div");
+  const renderRef = (which) => { const q = search.value.toLowerCase(); const rows = which === "http" ? Object.entries(HTTP).map(([c, t]) => [c, t, c < 200 ? "informational" : c < 300 ? "success" : c < 400 ? "redirect" : c < 500 ? "client error" : "server error"]) : which === "ports" ? PORTS.map(([p, s]) => [p, s, p < 1024 ? "well-known" : "registered"]) : MIME.map(([e, m]) => ["." + e, m, m.split("/")[0]]); refTable.replaceChildren(tbl(which === "http" ? ["code", "reason", "class"] : which === "ports" ? ["port", "service", "range"] : ["ext", "mime type", "kind"], rows.filter((r) => r.join(" ").toLowerCase().includes(q)))); };
 
-    const mac = input({ placeholder: "00:1A:2B:3C:4D:5E", class: "mono" }); const macOut = h("div.kv-list");
-    mac.addEventListener("input", () => { const hex = mac.value.replace(/[^0-9a-f]/gi, "").toLowerCase(); if (hex.length !== 12) return macOut.replaceChildren(out("need 12 hex digits", "err")); const pairs = hex.match(/../g); const first = parseInt(pairs[0], 16); macOut.replaceChildren(kv("colon", pairs.join(":")), kv("hyphen", pairs.join("-")), kv("cisco", hex.match(/.{4}/g).join(".")), kv("plain", hex), kv("OUI", pairs.slice(0, 3).join(":").toUpperCase()), kv("unicast / multicast", first & 1 ? "multicast" : "unicast"), kv("universal / local", first & 2 ? "locally administered (randomised)" : "universally administered"), kv("EUI-64", pairs.slice(0, 3).join("") + "fffe" + pairs.slice(3).join(""))); });
+  const mac = input({ placeholder: "00:1A:2B:3C:4D:5E", class: "mono" }); const macOut = h("div.kv-list");
+  mac.addEventListener("input", () => { const hex = mac.value.replace(/[^0-9a-f]/gi, "").toLowerCase(); if (hex.length !== 12) return macOut.replaceChildren(out("need 12 hex digits", "err")); const pairs = hex.match(/../g); const first = parseInt(pairs[0], 16); macOut.replaceChildren(kv("colon", pairs.join(":")), kv("hyphen", pairs.join("-")), kv("cisco", hex.match(/.{4}/g).join(".")), kv("plain", hex), kv("OUI", pairs.slice(0, 3).join(":").toUpperCase()), kv("unicast / multicast", first & 1 ? "multicast" : "unicast"), kv("universal / local", first & 2 ? "locally administered (randomised)" : "universally administered"), kv("EUI-64", pairs.slice(0, 3).join("") + "fffe" + pairs.slice(3).join(""))); });
 
-    root.append(subtabs([
-      { id: "subnet", label: "Subnet", render: () => h("div.split", card("IPv4 / CIDR", h("div.col", cidr, subOut)), card("Mask table", cidrTable)) },
-      { id: "ua", label: "User agent", render: () => h("div.col", ua, uaOut) },
-      { id: "chmod", label: "chmod", render: () => h("div.col", h("div.row", field("octal", octIn)), boxes, chOut) },
-      { id: "mac", label: "MAC address", render: () => h("div.col", mac, macOut) },
-      { id: "http", label: "HTTP codes", render: () => { search.oninput = () => renderRef("http"); renderRef("http"); return h("div.col", search, refTable); } },
-      { id: "ports", label: "Ports", render: () => { search.oninput = () => renderRef("ports"); renderRef("ports"); return h("div.col", search, refTable); } },
-      { id: "mime", label: "MIME types", render: () => { search.oninput = () => renderRef("mime"); renderRef("mime"); return h("div.col", search, refTable); } },
-    ], { remember: "net.tab" }));
-  },
-});
+  root.append(subtabs([
+    { id: "subnet", label: "Subnet", render: () => h("div.split", card("IPv4 / CIDR", h("div.col", cidr, subOut)), card("Mask table", cidrTable)) },
+    { id: "ua", label: "User agent", render: () => h("div.col", ua, uaOut) },
+    { id: "chmod", label: "chmod", render: () => h("div.col", h("div.row", field("octal", octIn)), boxes, chOut) },
+    { id: "mac", label: "MAC address", render: () => h("div.col", mac, macOut) },
+    { id: "http", label: "HTTP codes", render: () => { search.oninput = () => renderRef("http"); renderRef("http"); return h("div.col", search, refTable); } },
+    { id: "ports", label: "Ports", render: () => { search.oninput = () => renderRef("ports"); renderRef("ports"); return h("div.col", search, refTable); } },
+    { id: "mime", label: "MIME types", render: () => { search.oninput = () => renderRef("mime"); renderRef("mime"); return h("div.col", search, refTable); } },
+  ], { remember: "net.tab" }));
+}

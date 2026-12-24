@@ -165,5 +165,3 @@ export function simulate(c, type) {
 export const randomColor = () => ({
   r: Math.floor(Math.random() * 256), g: Math.floor(Math.random() * 256), b: Math.floor(Math.random() * 256), a: 1,
 });
-export const wcagLevel = (ratio, large = false) =>
-  ratio >= (large ? 4.5 : 7) ? "AAA" : ratio >= (large ? 3 : 4.5) ? "AA" : "fail";

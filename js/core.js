@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════
    TRINKET LAB — core runtime
-   registry · router · storage · ui kit · shortcuts · palette
+   registry · router · storage · ui kit · shortcuts
    ═══════════════════════════════════════════════════════════ */
 "use strict";
 
@@ -63,8 +63,6 @@ export function debounce(fn, ms = 160) {
   let t;
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
-export const esc = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /* ── storage ────────────────────────────────────────────── */
 const NS = "trinket:";
@@ -188,9 +186,6 @@ export function select(options, props = {}) {
 export function btn(label, onclick, cls = "") {
   return h("button.btn" + (cls ? "." + cls.split(" ").join(".") : ""), { type: "button", onclick, text: label });
 }
-export function copyBtn(getter, label = "Copy") {
-  return btn(label, () => copy(typeof getter === "function" ? getter() : getter), "ghost sm");
-}
 export function stat(label, value, sub, accent = "cyan") {
   const v = h("div.stat-value", { text: value });
   const node = h("div.stat", { dataset: { accent } },
@@ -223,30 +218,21 @@ export function seg(options, onchange, initial) {
   wrap.select(value);
   return wrap;
 }
-/** Sub-tab strip: sections = [{id,label,render(el)}] */
+/** Sub-tab strip: sections = [{id, label, render()}] */
 export function subtabs(sections, opts = {}) {
   const body = h("div.col");
-  const strip = h("div.seg");
-  const buttons = [];
-  let activeId = null;
   const show = (id) => {
     const sec = sections.find((s) => s.id === id) || sections[0];
-    activeId = sec.id;
-    buttons.forEach((b) => b.classList.toggle("on", b.dataset.val === sec.id));
+    strip.select(sec.id);
     clear(body);
     body.append(sec.render());
     if (opts.remember) store.set(opts.remember, sec.id);
   };
-  for (const s of sections) {
-    const b = h("button", { type: "button", text: s.label, dataset: { val: s.id } });
-    b.addEventListener("click", () => show(s.id));
-    buttons.push(b);
-    strip.append(b);
-  }
+  const strip = seg(sections.map((s) => [s.id, s.label]), show);
   const root = h("div.col", strip, body);
   root.show = show;
-  Object.defineProperty(root, "value", { get: () => activeId });
-  show(opts.remember ? store.get(opts.remember, sections[0].id) : sections[0].id);
+  Object.defineProperty(root, "value", { get: () => strip.value });
+  show(opts.remember ? store.get(opts.remember) : sections[0].id);
   return root;
 }
 export function kv(label, value) {
@@ -263,90 +249,39 @@ export function out(text = "", cls = "") {
   return h("div.out" + (cls ? "." + cls.split(" ").join(".") : ""), { text });
 }
 
-/* ── tool registry ──────────────────────────────────────── */
-export const tools = [];
-const byId = new Map();
-export function defineTool(tool) {
-  const t = { cat: "misc", icon: "▣", tags: [], desc: "", ...tool };
-  t.search = [t.name, t.desc, t.cat, ...(t.tags || [])].join(" ").toLowerCase();
-  tools.push(t);
-  byId.set(t.id, t);
-  return t;
-}
-export const getTool = (id) => byId.get(id);
-
-/* ── groups (what the sidebar shows; each bundles related tools as tabs) ── */
+/* ── catalogue: groups are the home-page cards, their parts are tools shown as tabs ── */
 export const groups = [];
-const groupById = new Map();
-/** defineGroups([{id, name, icon, desc, parts: [toolId, …]}]) — tools left out get a group of their own */
-export function defineGroups(defs) {
-  const taken = new Set();
-  const add = (g) => { groups.push(g); groupById.set(g.id, g); g.parts.forEach((p) => { p.group = g; taken.add(p.id); }); };
-  for (const d of defs) {
-    const parts = d.parts.map(getTool).filter(Boolean);
-    if (!parts.length) continue;
-    const g = { icon: parts[0].icon, desc: parts[0].desc, ...d, parts };
-    g.search = [g.name, g.desc, ...parts.map((p) => p.search)].join(" ").toLowerCase();
-    parts.forEach((p) => { p.tab = d.tabs?.[p.id] || p.name; });
-    add(g);
-  }
-  for (const t of tools) if (!taken.has(t.id)) { t.tab = t.name; add({ id: t.id, name: t.name, icon: t.icon, desc: t.desc, parts: [t], search: t.search }); }
+/** every group except the home page itself */
+export const toolGroups = () => groups.filter((g) => g.id !== "home");
+let loadTool = null;
+/** defs: see tools/index.js · load(id) → promise of the module exporting mount(root) */
+export function defineGroups(defs, load) {
+  groups.push(...defs);
+  loadTool = load;
 }
-export const getGroup = (id) => groupById.get(id);
 /** last tab the user had open in a group (falls back to its first tab) */
 export const rememberedPart = (g) => g.parts.find((p) => p.id === store.get("part:" + g.id)) || g.parts[0];
-/** the tab to open for a search query: first tab matching it, else the remembered one */
-export const partFor = (g, q = "") => (q && g.parts.find((p) => p.search.includes(q))) || rememberedPart(g);
 /**
  * resolve any id to {group, part}:
- *   "crypto/hash" → group crypto, tab hash      "hash" → the group that holds tool hash, tab hash
- *   "crypto"      → group crypto, remembered tab   (a tool id wins over a group id of the same name)
+ *   "text/diff" → group text, tab diff        "diff" → the group that holds tool diff, tab diff
+ *   "data"       → group data, remembered tab   (a tool id wins over a group id of the same name)
  */
-export function resolve(id, partId) {
-  if (!id) return null;
+function resolve(id, partId) {
   if (id.includes("/")) [id, partId] = id.split("/");
-  const g = groupById.get(id);
-  if (g && partId) return { group: g, part: g.parts.find((p) => p.id === partId) || rememberedPart(g) };
-  const t = byId.get(id);
-  if (t?.group) return { group: t.group, part: t };
-  if (g) return { group: g, part: rememberedPart(g) };
-  return null;
+  const group = groups.find((g) => g.id === id);
+  if (group && partId) return { group, part: group.parts.find((p) => p.id === partId) || rememberedPart(group) };
+  for (const g of groups) {
+    const part = g.parts.find((p) => p.id === id);
+    if (part) return { group: g, part };
+  }
+  return group ? { group, part: rememberedPart(group) } : null;
 }
-
-/* commands (palette-invokable actions beyond tools) */
-export const commands = [];
-export function defineCommand(cmd) { commands.push({ icon: "⌁", ...cmd }); }
-
-/* ── favorites ──────────────────────────────────────────── */
-export function favorites() { return store.get("favorites", []); }
-export function isFav(id) { return favorites().includes(id); }
-export function toggleFav(id) {
-  const f = favorites();
-  const i = f.indexOf(id);
-  if (i >= 0) f.splice(i, 1); else f.push(id);
-  store.set("favorites", f);
-  emit("favorites");
-  return i < 0;
-}
-
-/* ── recents ────────────────────────────────────────────── */
-export function pushRecent(id) {
-  if (id === "home") return;
-  const r = store.get("recents", []).filter((x) => x !== id);
-  r.unshift(id);
-  store.set("recents", r.slice(0, 8));
-}
-export const recents = () => store.get("recents", []);
-
-/* ── event bus ──────────────────────────────────────────── */
-const bus = new EventTarget();
-export const on = (name, fn) => bus.addEventListener(name, fn);
-export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
 
 /* ── router ─────────────────────────────────────────────── */
 let activeGroup = null;   // group object currently on screen
 let activePart = null;    // tool object currently mounted inside it
 let teardown = null;      // the mounted tool's cleanup
+let mountTurn = 0;        // counts mounts, so a slow load never lands on a newer page
 let partBody = null, partStrip = null, partDesc = null;
 
 function unmountPart() {
@@ -354,37 +289,38 @@ function unmountPart() {
   teardown = null;
   activePart = null;
 }
-function mountPart(part) {
+async function mountPart(part) {
   unmountPart();
   activePart = part;
-  const g = activeGroup;
-  if (g.parts.length > 1) {
+  const g = activeGroup, body = partBody, turn = ++mountTurn;
+  if (partStrip) {
     store.set("part:" + g.id, part.id);
     $$(".part", partStrip).forEach((b) => b.classList.toggle("on", b.dataset.id === part.id));
   }
-  if (partDesc) partDesc.textContent = part.desc || g.desc || "";
+  if (partDesc) partDesc.textContent = part.desc;
   const hash = hashFor(g, part);
   if (location.hash !== hash) history.replaceState(null, "", hash);
-  clear(partBody);
-  partBody.classList.remove("panel-anim"); void partBody.offsetWidth; partBody.classList.add("panel-anim");
+  document.title = g.id === "home" ? "TRINKET LAB" : `${partStrip ? part.tab + " · " : ""}${g.name} // TRINKET LAB`;
+  clear(body);
   try {
-    const result = part.mount(partBody);
+    const { mount } = await loadTool(part.id);
+    if (turn !== mountTurn) return; // the user moved on while it loaded
+    body.classList.remove("panel-anim"); void body.offsetWidth; body.classList.add("panel-anim");
+    const result = mount(body);
     if (typeof result === "function") teardown = result;
   } catch (err) {
+    if (turn !== mountTurn) return;
     console.error(err);
-    partBody.append(out("This tool failed to start:\n" + (err?.stack || err), "err"));
+    body.append(out("This tool failed to start — reloading the page may help.\n" + (err?.stack || err), "err"));
   }
-  document.title = g.id === "home" ? "TRINKET LAB" : `${part.name} // TRINKET LAB`;
-  emit("navigate", part.id);
 }
 const hashFor = (g, part) => "#/" + g.id + (g.parts.length > 1 ? "/" + part.id : "");
 
-/** navigate("image") · navigate("crypto", {part: "hash"}) · navigate("crypto/hash") */
+/** navigate("image") · navigate("text", {part: "diff"}) · navigate("text/diff") */
 export function navigate(id, opts = {}) {
   const r = resolve(id, opts.part) || resolve("home");
-  if (!r) return;
   const { group, part } = r;
-  if (activeGroup?.id === group.id && !opts.force) {
+  if (activeGroup?.id === group.id) {
     if (activePart?.id !== part.id) mountPart(part);
     return;
   }
@@ -395,42 +331,48 @@ export function navigate(id, opts = {}) {
 
   const view = $("#view");
   clear(view);
-  partDesc = h("p", { text: part.desc || group.desc || "" });
-  const head = h("div.tool-head",
+  partDesc = group.id === "home" ? null : h("p");
+  const head = partDesc && h("div.tool-head",
     h("div.tool-title",
       h("span.t-icon", { text: group.icon }),
       h("div", h("h2", { text: group.name }), partDesc)),
     h("div.card-actions",
-      group.id === "home" ? null : h("button.icon-btn", {
-        "data-tip": "Pin to the top of the sidebar",
-        text: isFav(group.id) ? "★" : "☆",
-        class: isFav(group.id) ? "on" : "",
-        onclick(e) {
-          const nowFav = toggleFav(group.id);
-          e.currentTarget.textContent = nowFav ? "★" : "☆";
-          e.currentTarget.classList.toggle("on", nowFav);
-          toast(nowFav ? "pinned" : "unpinned");
-        },
-      })));
+      btn("⌂ all tools", () => navigate("home"), "ghost sm")));
   partStrip = group.parts.length > 1
     ? h("nav.parts", { "aria-label": group.name + " tabs" },
         group.parts.map((p) => h("button.part", {
-          type: "button", dataset: { id: p.id }, "data-tip": p.desc, "data-tip-side": "bottom",
+          type: "button", dataset: { id: p.id }, "data-tip": p.desc,
           onclick: () => navigate(group.id, { part: p.id }),
         }, h("span.p-icon", { text: p.icon }), h("span", { text: p.tab }))))
     : null;
   partBody = h("div.panel-anim");
-  view.append(head);
-  if (partStrip) view.append(partStrip);
-  view.append(partBody);
+  view.append(...[head, partStrip, partBody].filter(Boolean));
   window.scrollTo({ top: 0, behavior: "instant" in document.body.style ? "instant" : "auto" });
 
   mountPart(part);
-  pushRecent(group.id);
 }
-/** id of the tool currently mounted (e.g. "hash"), and of the sidebar entry holding it (e.g. "crypto") */
+/** id of the tool currently mounted, e.g. "diff" */
 export const current = () => activePart?.id ?? null;
-export const currentGroup = () => activeGroup?.id ?? null;
+
+/* ── handing a file to a tool ───────────────────────────── */
+let handedOff = null;
+/** open a tool with a file; the tool receives it through onFile() */
+export function sendFile(toolId, file) {
+  handedOff = { toolId, file };
+  if (current() === toolId) document.dispatchEvent(new CustomEvent("trinket:file", { detail: file }));
+  else navigate(toolId);
+}
+/** receive files sent to this tool, now and while it is open; returns the cleanup */
+export function onFile(toolId, fn) {
+  const listen = (e) => fn(e.detail);
+  document.addEventListener("trinket:file", listen);
+  if (handedOff?.toolId === toolId) {
+    const { file } = handedOff;
+    handedOff = null;
+    fn(file);
+  }
+  return () => document.removeEventListener("trinket:file", listen);
+}
 
 export function startRouter() {
   const fromHash = () => {
@@ -442,137 +384,30 @@ export function startRouter() {
 }
 
 /* ── modal ──────────────────────────────────────────────── */
-export function modal(title, bodyNode, footNode) {
+/** open a dialog; returns the function that closes it */
+export function modal(title, body) {
   const host = $("#modal-host");
   clear(host);
-  const close = () => { host.hidden = true; clear(host); };
-  const overlay = h("div.overlay", {
-    onclick(e) { if (e.target === overlay) close(); },
-  },
+  const overlay = h("div.overlay", { onclick(e) { if (e.target === overlay) closeModal(); } },
     h("div.modal-box",
       h("div.modal-head",
         h("h3", { text: title }),
-        h("button.icon-btn", { text: "✕", title: "Close", onclick: close })),
-      h("div.modal-body", bodyNode),
-      footNode ? h("div.modal-head", footNode) : null));
+        h("button.icon-btn", { text: "✕", title: "Close", onclick: closeModal })),
+      h("div.modal-body", body)));
   host.append(overlay);
   host.hidden = false;
-  host.close = close;
-  return close;
+  return closeModal;
 }
-export function closeOverlays() {
-  const m = $("#modal-host");
-  if (m && !m.hidden) { m.hidden = true; clear(m); return true; }
-  const p = $("#palette-host");
-  if (p && !p.hidden) { p.hidden = true; clear(p); return true; }
-  return false;
-}
-
-/* ── command palette ────────────────────────────────────── */
-function fuzzy(needle, haystack) {
-  if (!needle) return 1;
-  const n = needle.toLowerCase(), s = haystack.toLowerCase();
-  const direct = s.indexOf(n);
-  if (direct >= 0) return 1000 - direct;
-  let i = 0, score = 0;
-  for (const ch of n) {
-    const at = s.indexOf(ch, i);
-    if (at < 0) return 0;
-    score += at === i ? 3 : 1;
-    i = at + 1;
-  }
-  return score;
-}
-
-export function openPalette(prefill = "") {
-  const host = $("#palette-host");
+/** close the open dialog; false when there was none */
+export function closeModal() {
+  const host = $("#modal-host");
+  if (host.hidden) return false;
+  host.hidden = true;
   clear(host);
-  const close = () => { host.hidden = true; clear(host); };
-  const list = h("div.palette-list");
-  const box = h("input", {
-    type: "text", placeholder: "Search tools and actions…", value: prefill,
-    spellcheck: "false", autocomplete: "off",
-  });
-  let items = [], cursor = 0;
-
-  const entries = [
-    ...groups.filter((g) => g.id !== "home").map((g) => ({
-      icon: g.icon, label: g.name, sub: g.parts.length > 1 ? g.parts.length + " tabs" : "tool", search: g.search,
-      run: () => navigate(g.id, { part: rememberedPart(g).id }),
-    })),
-    ...groups.filter((g) => g.parts.length > 1).flatMap((g) => g.parts.map((p) => ({
-      icon: p.icon, label: p.name, sub: "in " + g.name, search: p.search, run: () => navigate(g.id, { part: p.id }),
-    }))),
-    ...commands.map((c) => ({
-      icon: c.icon, label: c.label, sub: c.sub || "action",
-      search: (c.label + " " + (c.keywords || "")).toLowerCase(), run: c.run,
-    })),
-  ];
-
-  function render() {
-    const q = box.value.trim();
-    items = entries
-      .map((e) => ({ e, score: fuzzy(q, e.search) }))
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 40)
-      .map((x) => x.e);
-    cursor = 0;
-    clear(list);
-    if (!items.length) { list.append(h("div.palette-empty", { text: "no matches" })); return; }
-    items.forEach((e, i) => {
-      list.append(h("button.palette-item", {
-        type: "button", class: i === 0 ? "on" : "",
-        onclick() { close(); e.run(); },
-        onmouseenter() { cursor = i; paintCursor(); },
-      },
-        h("span.pi-icon", { text: e.icon }),
-        h("span", { text: e.label }),
-        h("span.pi-sub", { text: e.sub })));
-    });
-  }
-  function paintCursor() {
-    $$(".palette-item", list).forEach((n, i) => n.classList.toggle("on", i === cursor));
-    $$(".palette-item", list)[cursor]?.scrollIntoView({ block: "nearest" });
-  }
-  box.addEventListener("input", render);
-  box.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); cursor = (cursor + 1) % items.length; paintCursor(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); cursor = (cursor - 1 + items.length) % items.length; paintCursor(); }
-    else if (e.key === "Enter") { e.preventDefault(); const it = items[cursor]; if (it) { close(); it.run(); } }
-    else if (e.key === "Escape") { e.preventDefault(); close(); }
-  });
-
-  const overlay = h("div.overlay", { onclick(e) { if (e.target === overlay) close(); } },
-    h("div.palette-box", box, list));
-  host.append(overlay);
-  host.hidden = false;
-  render();
-  box.focus();
-  box.select();
+  return true;
 }
 
-/* ── shortcuts ──────────────────────────────────────────── */
-export const shortcuts = [];
-export function defineShortcut(keys, description, run, opts = {}) {
-  shortcuts.push({ keys, description, run, ...opts });
-}
-export function startShortcuts() {
-  document.addEventListener("keydown", (e) => {
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); return openPalette(); }
-    if (e.key === "Escape") { if (closeOverlays()) e.preventDefault(); return; }
-    if (typing || e.altKey) {
-      if (e.altKey && !typing) { /* fall through for alt combos */ } else return;
-    }
-    for (const s of shortcuts) {
-      if (s.match?.(e)) { e.preventDefault(); s.run(); return; }
-    }
-  });
-}
-
-/* ── tooltips: one floating box for every [data-tip] (rail items, tabs, header buttons) ── */
+/* ── tooltips: one floating box for every [data-tip] (tabs, header buttons) ── */
 export function startTooltips() {
   const tip = h("div.tip", { role: "tooltip", hidden: true });
   document.body.append(tip);
@@ -581,14 +416,9 @@ export function startTooltips() {
   const place = (el) => {
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, hgt = tip.offsetHeight, pad = 8;
     const vw = innerWidth, vh = innerHeight;
-    let left, top;
-    if ((el.dataset.tipSide || "right") === "right" && r.right + 10 + w <= vw) {
-      left = r.right + 10; top = r.top + r.height / 2 - hgt / 2;
-    } else {
-      left = r.left + r.width / 2 - w / 2;
-      top = r.bottom + 8;
-      if (top + hgt > vh - pad) top = r.top - hgt - 8;
-    }
+    const left = r.left + r.width / 2 - w / 2;
+    let top = r.bottom + 8;
+    if (top + hgt > vh - pad) top = r.top - hgt - 8;
     tip.style.left = clamp(left, pad, vw - w - pad) + "px";
     tip.style.top = clamp(top, pad, vh - hgt - pad) + "px";
   };
@@ -596,9 +426,7 @@ export function startTooltips() {
     const text = el.dataset.tip;
     if (!text) return hide();
     target = el;
-    clear(tip);
-    tip.append(h("div.tip-main", { text }));
-    if (el.dataset.tipSub) tip.append(h("div.tip-sub", { text: el.dataset.tipSub }));
+    tip.textContent = text;
     tip.hidden = false;
     place(el);
   };
@@ -613,7 +441,7 @@ export function startTooltips() {
   document.addEventListener("focusout", hide);
   ["mousedown", "keydown", "scroll", "wheel"].forEach((ev) => document.addEventListener(ev, hide, { passive: true, capture: true }));
   window.addEventListener("resize", hide);
-  on("navigate", hide);
+  window.addEventListener("hashchange", hide);
 }
 
 /* ── lazy external library loader (cached by the service worker) ── */

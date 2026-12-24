@@ -1,21 +1,14 @@
 /* TRINKET LAB — boot */
 import {
-  $, $$, h, clear, toast, store, tools, groups, getGroup, resolve, rememberedPart, partFor, navigate, startRouter, startShortcuts,
-  startTooltips, defineShortcut, defineCommand, openPalette, modal, on, favorites, recents, isFav, toggleFav,
-  copy, download, pickFile, readAs, btn, seg, field, current, currentGroup,
+  $, h, toast, store, toolGroups, rememberedPart, navigate, startRouter,
+  startTooltips, modal, closeModal,
+  download, pickFile, readAs, btn, seg, field, current, sendFile,
 } from "./core.js";
-import { registerAll } from "./tools/index.js";
-
-registerAll();
-
-/* pins and recents are stored by sidebar entry; old backups may hold ids of tools that are now tabs */
-const toGroupIds = (ids) => [...new Set(ids.map((id) => resolve(id)?.group.id).filter((id) => id && id !== "home"))];
-store.set("favorites", toGroupIds(favorites()));
-store.set("recents", toGroupIds(recents()));
+import "./tools/index.js";
 
 /* ── settings ───────────────────────────────────────────── */
 const THEMES = ["midnight", "aurora", "ember", "matrix", "paper"];
-const defaults = { theme: "midnight", fx: true, glow: true, motion: true, density: "cozy", railCollapsed: false, clock24: true, showSeconds: true };
+const defaults = { theme: "midnight", fx: true, glow: true, motion: true, density: "cozy", clock24: true, showSeconds: true };
 const settings = { ...defaults, ...store.get("settings", {}) };
 function applySettings() {
   const root = document.documentElement;
@@ -24,7 +17,6 @@ function applySettings() {
   root.dataset.glow = settings.glow ? "on" : "off";
   root.dataset.motion = settings.motion ? "on" : "off";
   root.dataset.density = settings.density;
-  $("#shell").classList.toggle("rail-collapsed", !!settings.railCollapsed);
   $("meta[name=theme-color]")?.setAttribute("content", getComputedStyle(document.body).getPropertyValue("--bg").trim() || "#04060d");
   store.set("settings", settings);
 }
@@ -32,69 +24,10 @@ function setTheme(t) { settings.theme = t; applySettings(); toast("theme · " + 
 function cycleTheme() { setTheme(THEMES[(THEMES.indexOf(settings.theme) + 1) % THEMES.length]); }
 applySettings();
 
-/* ── sidebar rail ───────────────────────────────────────── */
-const openGroup = (g, q = "") => {
-  navigate(g.id, { part: partFor(g, q).id });
-  if (window.innerWidth < 860) { settings.railCollapsed = true; applySettings(); }
-};
-function renderRail(filter = "") {
-  const list = $("#rail-list");
-  clear(list);
-  const q = filter.trim().toLowerCase();
-  const all = groups.filter((g) => g.id !== "home");
-  const visible = all.filter((g) => !q || g.search.includes(q));
-  const favs = q ? [] : favorites().map(getGroup).filter(Boolean);
-  const item = (g) =>
-    h("button.rail-item", {
-      type: "button", class: currentGroup() === g.id ? "is-active" : "", dataset: { id: g.id },
-      "data-tip": g.desc, "data-tip-sub": g.parts.length > 1 ? "tabs: " + g.parts.map((p) => p.tab).join(" · ") : null,
-      onclick: () => openGroup(g, q),
-    },
-      h("span.ri-icon", { text: g.icon }),
-      h("span.ri-name", { text: g.name }),
-      h("span.ri-star", {
-        text: isFav(g.id) ? "★" : "☆", class: isFav(g.id) ? "on" : "", "data-tip": isFav(g.id) ? "unpin" : "pin to top", "data-tip-side": "bottom",
-        onclick(e) { e.stopPropagation(); toggleFav(g.id); },
-      }));
-  list.append(h("button.rail-item", {
-    type: "button", class: currentGroup() === "home" ? "is-active" : "", dataset: { id: "home" },
-    "data-tip": "Overview of every tool", onclick: () => navigate("home"),
-  }, h("span.ri-icon", { text: "⌂" }), h("span.ri-name", { text: "Home" })));
-  if (favs.length) {
-    list.append(h("div.rail-group", { text: "★ pinned" }));
-    for (const g of favs) list.append(item(g));
-  }
-  list.append(h("div.rail-group", { text: q ? "matches" : "all tools" }));
-  for (const g of visible) list.append(item(g));
-  if (!visible.length) list.append(h("div.palette-empty", { text: "no tools match" }));
-  const foot = $("#rail-foot");
-  clear(foot);
-  foot.append(
-    btn("⌘K", () => openPalette(), "ghost sm"),
-    btn("export", exportData, "ghost sm"),
-    btn("import", importData, "ghost sm"));
-}
-$("#rail-filter").addEventListener("input", (e) => renderRail(e.target.value));
-$("#rail-filter").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { const first = $('.rail-item[data-id]:not([data-id="home"])', $("#rail-list")); first?.click(); }
-  if (e.key === "Escape") { e.target.value = ""; renderRail(); }
-});
-on("navigate", () => {
-  $$(".rail-item").forEach((n) => n.classList.toggle("is-active", n.dataset.id === currentGroup()));
-});
-on("favorites", () => renderRail($("#rail-filter").value));
-$("#rail-toggle").addEventListener("click", () => { settings.railCollapsed = !settings.railCollapsed; applySettings(); });
 $("#brand-home").addEventListener("click", () => navigate("home"));
-$("#open-palette").addEventListener("click", () => openPalette());
 $("#btn-theme").addEventListener("click", cycleTheme);
-$("#btn-fullscreen").addEventListener("click", toggleFullscreen);
 $("#btn-help").addEventListener("click", showHelp);
 $("#btn-settings").addEventListener("click", showSettings);
-
-function toggleFullscreen() {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen?.().catch(() => toast("fullscreen blocked", "bad"));
-}
 
 /* ── clock ──────────────────────────────────────────────── */
 const clockEl = $("#clock");
@@ -106,7 +39,6 @@ function tickClock() {
 }
 tickClock();
 setInterval(tickClock, 1000);
-clockEl.addEventListener("click", () => navigate("time"));
 
 /* ── data export / import ───────────────────────────────── */
 function exportData() {
@@ -141,11 +73,11 @@ function showSettings() {
       btn("Export all data", exportData, "ghost"),
       btn("Import backup", importData, "ghost"),
       btn("Reset everything", () => {
-        if (!confirm("Wipe all TRINKET LAB data in this browser (notes, tasks, settings, favorites)?")) return;
+        if (!confirm("Wipe all TRINKET LAB data in this browser (saved inputs, settings)?")) return;
         store.wipe();
         location.reload();
       }, "ghost danger")),
-    h("p.hint", { text: `storage used: ${storageUsed()} · ${groups.length - 1} tools · ${tools.length - 1} tabs loaded` }));
+    h("p.hint", { text: `storage used: ${storageUsed()} · ${toolGroups().length} tools · ${toolGroups().flatMap((g) => g.parts).length} tabs` }));
   modal("Settings", body);
 }
 function storageUsed() {
@@ -157,47 +89,27 @@ function storageUsed() {
 /* ── shortcuts + help ───────────────────────────────────── */
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = isMac ? "⌘" : "Ctrl";
-defineShortcut(`${MOD} K`, "Command palette", openPalette);
-defineShortcut(`${MOD} B`, "Toggle sidebar", () => { settings.railCollapsed = !settings.railCollapsed; applySettings(); },
-  { match: (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "b" });
-defineShortcut(`${MOD} ⇧ T`, "Cycle theme", cycleTheme,
-  { match: (e) => (e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "t" });
-defineShortcut("?", "This help", showHelp, { match: (e) => e.key === "?" && !e.metaKey && !e.ctrlKey });
-defineShortcut("G then H", "Go home", () => navigate("home"), { match: (e) => e.key === "h" && chord === "g" });
-defineShortcut("Alt 1–9", "Jump to pinned tool N", () => {}, { match: () => false });
-defineShortcut("Esc", "Close overlays / clear selection", () => {}, { match: () => false });
-defineShortcut("/", "Focus sidebar filter", () => { $("#rail-filter").focus(); },
-  { match: (e) => e.key === "/" && !e.metaKey && !e.ctrlKey });
-
-let chord = "";
-let chordTimer;
+let lastG = 0; // when "g" was pressed, for the G-then-H chord
 document.addEventListener("keydown", (e) => {
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
-  if (typing) return;
+  if (e.key === "Escape") { if (closeModal()) e.preventDefault(); return; }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  const run = (fn) => { e.preventDefault(); fn(); };
+  const mod = e.metaKey || e.ctrlKey;
+  const chord = Date.now() - lastG < 900;
+  lastG = e.key === "g" && !mod ? Date.now() : 0;
   if (e.altKey && /^[1-9]$/.test(e.key)) {
-    const list = favorites().length ? favorites() : groups.filter((g) => g.id !== "home").map((g) => g.id);
-    const g = getGroup(list[+e.key - 1]);
-    if (g) { e.preventDefault(); openGroup(g); }
-    return;
-  }
-  if (e.key === "g" && !e.metaKey && !e.ctrlKey) {
-    chord = "g";
-    clearTimeout(chordTimer);
-    chordTimer = setTimeout(() => (chord = ""), 900);
-    return;
-  }
-  if (chord === "g" && e.key !== "h") chord = "";
+    const g = toolGroups()[+e.key - 1];
+    if (g) run(() => navigate(g.id, { part: rememberedPart(g).id }));
+  } else if (mod && e.shiftKey && e.key.toLowerCase() === "t") run(cycleTheme);
+  else if (e.key === "?" && !mod) run(showHelp);
+  else if (e.key === "h" && chord) run(() => navigate("home"));
 });
-document.addEventListener("keyup", (e) => { if (e.key === "h") chord = ""; });
 
 function showHelp() {
   const rows = [
-    [`${MOD} K`, "Command palette — search every tool and action"],
-    [`${MOD} B`, "Toggle sidebar"],
     [`${MOD} ⇧ T`, "Cycle colour theme"],
-    ["/", "Focus the sidebar filter"],
     ["G then H", "Go home"],
-    ["Alt 1–9", "Jump to your Nth pinned tool"],
+    ["Alt 1–9", "Open tool N, in home-page order"],
     ["?", "Show this help"],
     ["Esc", "Close dialogs · clear selections"],
     [`${MOD} V`, "Paste an image anywhere → opens Image Forge"],
@@ -206,25 +118,8 @@ function showHelp() {
   modal("Keyboard shortcuts",
     h("div",
       rows.map(([k, d]) => h("div.shortcut-row", h("span", { text: d }), h("span.kbd", { text: k }))),
-      h("p.hint", { style: { marginTop: "14px" }, text: "Tip: hover any sidebar entry or tab for what it does. Every tool remembers its inputs in this browser. Nothing is ever uploaded." })));
+      h("p.hint", { style: { marginTop: "14px" }, text: "Tip: hover any tab or button for what it does. Every tool remembers its inputs in this browser. Nothing is ever uploaded." })));
 }
-
-/* ── palette commands ───────────────────────────────────── */
-defineCommand({ label: "Cycle theme", keywords: "dark light theme colour", run: cycleTheme });
-for (const t of THEMES) defineCommand({ label: `Theme: ${t}`, keywords: "theme " + t, icon: "◐", run: () => setTheme(t) });
-defineCommand({ label: "Toggle sidebar", keywords: "rail nav", run: () => { settings.railCollapsed = !settings.railCollapsed; applySettings(); } });
-defineCommand({ label: "Toggle fullscreen", keywords: "fullscreen", run: toggleFullscreen });
-defineCommand({ label: "Settings", keywords: "preferences options", icon: "⚙", run: showSettings });
-defineCommand({ label: "Keyboard shortcuts", keywords: "help keys", icon: "?", run: showHelp });
-defineCommand({ label: "Export all data (backup)", keywords: "backup download save", icon: "↓", run: exportData });
-defineCommand({ label: "Import backup", keywords: "restore upload", icon: "↑", run: importData });
-defineCommand({ label: "Copy current tool link", keywords: "share url", icon: "⧉", run: () => copy(location.href, "link copied") });
-defineCommand({ label: "Pin / unpin current tool", keywords: "favorite star", icon: "★", run: () => {
-  const g = currentGroup();
-  if (!g || g === "home") return toast("open a tool first");
-  toggleFav(g); toast(isFav(g) ? "pinned" : "unpinned");
-} });
-defineCommand({ label: "Reload app", keywords: "refresh", icon: "↻", run: () => location.reload() });
 
 /* ── global image capture → Image Forge ─────────────────── */
 ["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => {
@@ -245,18 +140,11 @@ document.addEventListener("paste", (e) => {
   routeFile(item.getAsFile());
 });
 function routeFile(file) {
-  if (file.type.startsWith("image/")) {
-    window.__pendingFile = file;
-    if (current() === "image") document.dispatchEvent(new CustomEvent("trinket:file", { detail: file }));
-    else navigate("image");
-  } else if (/^text\/|json|csv|xml|javascript/.test(file.type) || /\.(txt|md|json|csv|js|ts|html|css|log)$/i.test(file.name)) {
-    window.__pendingFile = file;
-    if (current() === "text") document.dispatchEvent(new CustomEvent("trinket:file", { detail: file }));
-    else navigate("text");
-  } else {
-    window.__pendingFile = file;
-    navigate("hash");
-  }
+  const tool = file.type.startsWith("image/") ? "image"
+    : /^text\/|json|csv|xml|javascript/.test(file.type) || /\.(txt|md|json|csv|js|ts|html|css|log)$/i.test(file.name) ? "text"
+    : null;
+  if (!tool) return toast("no tool opens that file by dropping it here — open the tool first", "bad");
+  sendFile(tool, file);
 }
 
 /* ── service worker / offline ───────────────────────────── */
@@ -274,16 +162,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 window.addEventListener("online", () => toast("back online", "ok"));
 window.addEventListener("offline", () => toast("offline — everything still works"));
 
-/* ── PWA install prompt ─────────────────────────────────── */
-let installEvt = null;
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  installEvt = e;
-  defineCommand({ label: "Install as app", keywords: "pwa install desktop", icon: "⇩", run: () => installEvt?.prompt() });
-});
-
 /* ── go ─────────────────────────────────────────────────── */
-startShortcuts();
 startTooltips();
 startRouter();
-renderRail();
+sessionStorage.removeItem("boot-retries"); // see index.html

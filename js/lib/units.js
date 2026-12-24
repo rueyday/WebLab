@@ -143,7 +143,7 @@ export const unitList = (category) =>
   Object.entries(CATEGORIES[category].units).map(([id, [label]]) => [id, `${label} (${id})`]);
 
 /* ── extras used by other tools ─────────────────────────── */
-export const ROMAN = [[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]];
+const ROMAN = [[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]];
 export function toRoman(n) {
   n = Math.floor(n);
   if (!(n > 0 && n < 4000)) throw new Error("roman numerals cover 1-3999");
@@ -151,32 +151,3 @@ export function toRoman(n) {
   for (const [v, s] of ROMAN) while (n >= v) { out += s; n -= v; }
   return out;
 }
-export function fromRoman(s) {
-  const map = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
-  const str = String(s).toUpperCase().trim();
-  if (!/^[IVXLCDM]+$/.test(str)) throw new Error("not a roman numeral");
-  let total = 0;
-  for (let i = 0; i < str.length; i++) {
-    const cur = map[str[i]], next = map[str[i + 1]] || 0;
-    total += cur < next ? -cur : cur;
-  }
-  if (toRoman(total) !== str) throw new Error("malformed roman numeral");
-  return total;
-}
-
-export const NATO = {
-  a: "Alfa", b: "Bravo", c: "Charlie", d: "Delta", e: "Echo", f: "Foxtrot", g: "Golf", h: "Hotel",
-  i: "India", j: "Juliett", k: "Kilo", l: "Lima", m: "Mike", n: "November", o: "Oscar", p: "Papa",
-  q: "Quebec", r: "Romeo", s: "Sierra", t: "Tango", u: "Uniform", v: "Victor", w: "Whiskey",
-  x: "X-ray", y: "Yankee", z: "Zulu",
-  0: "Zero", 1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine",
-};
-export const MORSE = {
-  a: ".-", b: "-...", c: "-.-.", d: "-..", e: ".", f: "..-.", g: "--.", h: "....", i: "..", j: ".---",
-  k: "-.-", l: ".-..", m: "--", n: "-.", o: "---", p: ".--.", q: "--.-", r: ".-.", s: "...", t: "-",
-  u: "..-", v: "...-", w: ".--", x: "-..-", y: "-.--", z: "--..",
-  0: "-----", 1: ".----", 2: "..---", 3: "...--", 4: "....-", 5: ".....", 6: "-....", 7: "--...", 8: "---..", 9: "----.",
-  ".": ".-.-.-", ",": "--..--", "?": "..--..", "'": ".----.", "!": "-.-.--", "/": "-..-.", "(": "-.--.",
-  ")": "-.--.-", "&": ".-...", ":": "---...", ";": "-.-.-.", "=": "-...-", "+": ".-.-.", "-": "-....-",
-  _: "..--.-", '"': ".-..-.", $: "...-..-", "@": ".--.-.",
-};

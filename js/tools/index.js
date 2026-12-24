@@ -1,107 +1,70 @@
-/* Tool registry.
-   Every module below self-registers one tool via defineTool().
-   defineGroups() then bundles related tools into the 15 entries the sidebar shows;
-   each tool becomes a tab inside its group (tabs: short labels for the strip). Order here = order on screen.
-   Old links keep working: #/hash → Crypto Kit › Hash, #/regex → Text Studio › Regex. */
+/* The catalogue: every tool, in home-page order. Tools in one group are its tabs.
+   A tool's code lives in ./<id>.js, exports mount(root), and loads the first time it is opened.
+   tab = tab label · blurb = a few words for the home card · desc = line under the title, and tooltip */
 import { defineGroups } from "../core.js";
-import "./home.js";
-import "./text.js";
-import "./transform.js";
-import "./regex.js";
-import "./diff.js";
-import "./markdown.js";
-import "./glyphs.js";
-import "./json.js";
-import "./table.js";
-import "./code.js";
-import "./sandbox.js";
-import "./cheats.js";
-import "./pdf.js";
-import "./archive.js";
-import "./hash.js";
-import "./encode.js";
-import "./cipher.js";
-import "./secrets.js";
-import "./image.js";
-import "./draw.js";
-import "./color.js";
-import "./css.js";
-import "./qr.js";
-import "./media.js";
-import "./audio.js";
-import "./calc.js";
-import "./units.js";
-import "./time.js";
-import "./weather.js";
-import "./api.js";
-import "./net.js";
-import "./url.js";
-import "./device.js";
-import "./hardware.js";
-import "./input.js";
-import "./notes.js";
-import "./links.js";
-import "./random.js";
 
-export const GROUPS = [
-  { id: "text", name: "Text Studio", icon: "≡",
-    desc: "Everything for plain text: counts & readability, case and line tools, regex, diffs, Markdown preview, symbols & fancy unicode.",
-    parts: ["text", "transform", "regex", "diff", "markdown", "glyphs"],
-    tabs: { text: "Metrics", transform: "Transform", regex: "Regex", diff: "Compare", markdown: "Markdown", glyphs: "Symbols" } },
-  { id: "data", name: "Data Studio", icon: "{}",
-    desc: "JSON and tabular data: format, validate, query, convert between JSON / CSV / YAML / Markdown / SQL / Excel.",
-    parts: ["json", "table"],
-    tabs: { json: "JSON", table: "Tables & CSV" } },
-  { id: "code", name: "Code Tools", icon: "</>",
-    desc: "Beautify & minify, escape strings, a live HTML/CSS/JS sandbox, and searchable cheat sheets for git, bash, vim, docker…",
-    parts: ["code", "sandbox", "cheats"],
-    tabs: { code: "Format & Escape", sandbox: "Sandbox", cheats: "Cheat Sheets" } },
-  { id: "files", name: "File Workshop", icon: "⎘",
-    desc: "PDF merge / split / rotate / watermark, images ⇄ PDF, plus zip, unzip and gzip — all without uploading.",
-    parts: ["pdf", "archive"],
-    tabs: { pdf: "PDF", archive: "Zip" } },
-  { id: "crypto", name: "Crypto Kit", icon: "⚿",
-    desc: "Hashes & checksums, Base64 / hex / JWT encoders, AES encryption, password & ID generators, keypairs.",
-    parts: ["hash", "encode", "cipher", "secrets"],
-    tabs: { hash: "Hash", encode: "Encode", cipher: "Encrypt", secrets: "Passwords & IDs" } },
-  { id: "image", name: "Image Forge", icon: "▣",
-    desc: "Edit images (crop, resize, filters, redact, watermark, OCR, convert) or draw on a blank sketchpad.",
-    parts: ["image", "draw"],
-    tabs: { image: "Edit", draw: "Sketch" } },
-  { id: "design", name: "Design Kit", icon: "◈",
-    desc: "Colour conversion, palettes, WCAG contrast, and CSS generators for shadows, radius, easing, type scales.",
-    parts: ["color", "css"],
-    tabs: { color: "Colour", css: "CSS" } },
-  { id: "qr", name: "QR Studio", icon: "▦",
-    desc: "Generate QR codes & barcodes for links, Wi-Fi, contacts, events; scan with the camera or an image.",
-    parts: ["qr"] },
-  { id: "media", name: "Media Bench", icon: "🎞",
-    desc: "Video → GIF / frames / audio, trim audio, record screen / mic / camera, tone generator, metronome, tuner, speech.",
-    parts: ["media", "audio"],
-    tabs: { media: "Video & Record", audio: "Audio Bench" } },
-  { id: "numbers", name: "Numbers", icon: "∑",
-    desc: "Calculator with graphing, matrices & money maths; unit and currency converter; binary / hex / roman numerals.",
-    parts: ["calc", "units", "base"],
-    tabs: { calc: "Calculator", units: "Units & Currency", base: "Bases & Bits" } },
-  { id: "time", name: "Time & Weather", icon: "◷",
-    desc: "Timestamps, world clocks, date maths, timers, Pomodoro, cron — and a no-tracking weather forecast.",
-    parts: ["time", "weather"],
-    tabs: { time: "Time", weather: "Weather" } },
-  { id: "net", name: "Network", icon: "⇌",
-    desc: "HTTP & WebSocket client, DNS, my IP, speed test, subnet calculator, HTTP codes, ports, MIME, URL parser.",
-    parts: ["api", "net", "url"],
-    tabs: { api: "HTTP & Ping", net: "Network Kit", url: "URL" } },
-  { id: "device", name: "Device Lab", icon: "◉",
-    desc: "What the browser knows about this machine, display / camera / mic / speaker tests, keyboard & gamepad tester.",
-    parts: ["device", "hardware", "input"],
-    tabs: { device: "Device Info", hardware: "Hardware Test", input: "Input Tester" } },
-  { id: "workspace", name: "Workspace", icon: "✎",
-    desc: "Autosaving notes with Markdown, a to-do list, and a bookmark launchpad — stored only in this browser.",
-    parts: ["notes", "links"],
-    tabs: { notes: "Notes & Tasks", links: "Bookmarks" } },
-  { id: "random", name: "Randomizer", icon: "⚄",
-    desc: "Dice, coins, wheel picker, shuffler, lorem ipsum, fake data, decision maker.",
-    parts: ["random"] },
-];
-
-export function registerAll() { defineGroups(GROUPS); }
+defineGroups([
+  { id: "home", parts: [{ id: "home" }] },
+  { id: "text", name: "Text Studio", icon: "≡", parts: [
+    { id: "text", icon: "≡", tab: "Metrics", blurb: "Word counts, readability",
+      desc: "Live counts, readability scores, reading time and word frequency." },
+    { id: "diff", icon: "⇄", tab: "Compare", blurb: "Spot what changed",
+      desc: "Line, word or character diff between two texts, with unified output." },
+    { id: "glyphs", icon: "✦", tab: "Symbols", blurb: "Emoji, fancy text",
+      desc: "Emoji & symbol picker, fancy unicode text styles, invisible characters, character inspector." }] },
+  { id: "data", name: "Data Studio", icon: "{}", parts: [
+    { id: "json", icon: "{}", tab: "JSON", blurb: "Format, validate, query",
+      desc: "Format, minify, validate and sort keys; browse as a tree, query by path; convert to YAML or TypeScript types." },
+    { id: "table", icon: "▦", tab: "Tables & CSV", blurb: "Edit, sort, convert",
+      desc: "Paste CSV / TSV / JSON / Markdown / HTML tables → edit, sort, filter, transpose → export CSV, JSON, Markdown, HTML, SQL, Excel." }] },
+  { id: "files", name: "File Workshop", icon: "⎘", parts: [
+    { id: "pdf", icon: "⎘", tab: "PDF", blurb: "Merge, split, convert",
+      desc: "Merge, split, rotate, reorder, watermark, page-number; images → PDF; PDF → PNG / text. All in-browser." },
+    { id: "archive", icon: "▤", tab: "Zip", blurb: "Create & open archives",
+      desc: "Create zip archives, browse and extract zips, gzip / gunzip single files — no upload." }] },
+  { id: "image", name: "Image Forge", icon: "▣", parts: [
+    { id: "image", icon: "▣", tab: "Edit", blurb: "Crop, resize, convert",
+      desc: "Crop, resize, rotate, redact, text/watermark, filters, adjustments, EXIF, OCR, convert & compress. Paste, drop or browse." },
+    { id: "draw", icon: "✎", tab: "Sketch", blurb: "Blank canvas",
+      desc: "Quick drawings, annotations and diagrams. Pen, shapes, text, undo — export PNG." }] },
+  { id: "design", name: "Design Kit", icon: "◈", parts: [
+    { id: "color", icon: "◈", tab: "Colour", blurb: "Palettes, contrast",
+      desc: "Convert between formats, build palettes, shades & gradients, mix colours, check WCAG contrast, simulate colour blindness." },
+    { id: "css", icon: "{;}", tab: "CSS", blurb: "Shadows, easing, type",
+      desc: "Generators for shadows, radius, filters, transforms, easing curves, glass cards, fluid type, type scales." }] },
+  { id: "qr", name: "QR Studio", icon: "▦", parts: [
+    { id: "qr", icon: "▦", tab: "QR Studio",
+      desc: "QR codes for links, Wi-Fi, contacts, email, SMS, geo, events; EAN/UPC barcodes; camera & image scanner." }],
+    remember: "qr.mode",
+    sections: [ // a single tool: the home card lists its own sections instead of tabs
+      { id: "qr", tab: "QR codes", blurb: "Links, Wi-Fi, contacts" },
+      { id: "bar", tab: "Barcodes", blurb: "EAN & UPC" },
+      { id: "scan", tab: "Scanner", blurb: "Camera or image" },
+    ] },
+  { id: "media", name: "Media Bench", icon: "🎞", parts: [
+    { id: "media", icon: "🎞", tab: "Video & Record", blurb: "GIFs, trim, capture",
+      desc: "Video → GIF / frames / audio, audio trim & convert to WAV, record screen / mic / camera, images → GIF." },
+    { id: "audio", icon: "♫", tab: "Audio Bench", blurb: "Tuner, metronome, speech",
+      desc: "Tone generator, metronome, noise machine, chromatic tuner, text-to-speech and dictation." }] },
+  { id: "numbers", name: "Numbers", icon: "∑", parts: [
+    { id: "calc", icon: "∑", tab: "Calculator", blurb: "Graphs, money, stats",
+      desc: "Calculator with history & variables, graphing, matrices, number facts, statistics; tax, tips, loans, interest, BMI." },
+    { id: "units", icon: "⇆", tab: "Units & Currency", blurb: "Convert anything",
+      desc: "Length, mass, temperature, area, volume, speed, time, data, pressure, energy, power, fuel, CSS units — and live currency." },
+    { id: "base", icon: "0x", tab: "Bases & Bits", blurb: "Binary, hex, roman",
+      desc: "Binary, octal, decimal, hex and any base 2–36; bitwise ops; roman numerals; number to words; two's complement." }] },
+  { id: "net", name: "Network", icon: "⇌", parts: [
+    { id: "api", icon: "⇌", tab: "HTTP & Ping", blurb: "Requests, DNS, speed",
+      desc: "HTTP request client, WebSocket tester, DNS lookup, what's-my-IP, speed & latency test, site reachability." },
+    { id: "net", icon: "⌘", tab: "Network Kit", blurb: "Subnets, ports, codes",
+      desc: "Subnet calculator, user-agent parser, chmod, MAC addresses, HTTP status codes, ports and MIME types." },
+    { id: "url", icon: "⛓", tab: "URL", blurb: "Parse & clean links",
+      desc: "Parse, edit and rebuild URLs; query params table; encode/decode; strip trackers." }] },
+  { id: "device", name: "Device Lab", icon: "◉", parts: [
+    { id: "device", icon: "◉", tab: "Device Info", blurb: "Screen, GPU, battery",
+      desc: "What your browser knows about this machine: screen, GPU, network, battery, storage, location, features, permissions." },
+    { id: "hardware", icon: "🖥", tab: "Hardware Test", blurb: "Display, camera, mic",
+      desc: "Test your display (dead pixels, banding, refresh rate), camera, microphone, speakers and motion sensors." },
+    { id: "input", icon: "⌨", tab: "Input Tester", blurb: "Keyboard, mouse, gamepad",
+      desc: "Keyboard key codes, mouse buttons & position, gamepad state, touch points, and typing speed." }] },
+], (id) => import(`./${id}.js`));
